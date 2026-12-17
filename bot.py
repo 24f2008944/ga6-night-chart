@@ -17,7 +17,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 def extract_with_gemini(html_content, screenshot_path):
     """Uses Gemini to extract the exact assignment ID and 12 whole-dollar values."""
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(vertexai=True, api_key=GEMINI_API_KEY)
     with open(screenshot_path, "rb") as f:
         img_bytes = f.read()
 
