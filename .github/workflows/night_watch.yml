@@ -20,7 +20,7 @@ jobs:
 
       - name: Install dependencies & Chromium
         run: |
-          pip install playwright requests google-genai
+          pip install playwright requests
           playwright install chromium
 
       - name: Run bot
