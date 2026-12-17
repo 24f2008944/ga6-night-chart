@@ -1,0 +1,35 @@
+name: Night Chart Watchman
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-chart:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies & Chromium
+        run: |
+          pip install playwright requests google-genai
+          playwright install chromium
+
+      - name: Run bot
+        env:
+          CHART_URL: ${{ secrets.CHART_URL }}
+          GA6_URL: ${{ secrets.GA6_URL }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GH_USER: ${{ secrets.GH_USER }}
+          GH_REPO: ${{ secrets.GH_REPO }}
+          AUTH_JSON: ${{ secrets.AUTH_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python -u bot.py
