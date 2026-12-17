@@ -2,8 +2,6 @@ import os
 import json
 import sys
 import requests
-from google import genai
-from google.genai import types
 from playwright.sync_api import sync_playwright
 
 CHART_URL = os.getenv("CHART_URL")
@@ -12,35 +10,36 @@ GH_PAT = os.getenv("GH_PAT")
 GH_USER = os.getenv("GH_USER")
 GH_REPO = os.getenv("GH_REPO")
 AUTH_JSON = os.getenv("AUTH_JSON")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")  # Using Groq key here
 
 
-def extract_with_gemini(html_content, screenshot_path):
-    """Uses Gemini to extract the exact assignment ID and 12 whole-dollar values."""
-    client = genai.Client(vertexai=True, api_key=GEMINI_API_KEY)
-    with open(screenshot_path, "rb") as f:
-        img_bytes = f.read()
-
+def extract_with_groq(html_content):
+    """Uses Groq (free Llama model) to extract assignment ID and 12 whole-dollar values."""
     prompt = (
         "You are reading a web page with a revenue chart for 12 dates.\n"
         "Extract the exact `assignment` ID shown on the chart and the exact whole-dollar "
         "integer revenue for all 12 date codes (e.g., D01 to D12).\n"
         "Return ONLY valid JSON matching this exact format:\n"
         '{"assignment": "YOUR-ID", "values": {"D01": 12345, "D02": 67890}}\n'
-        "Rules: values MUST be integers (no $, no commas, no decimals). "
-        "Do not include markdown code fences or extra text.\n\n"
-        f"Page HTML:\n{html_content[:60000]}"
+        "Rules: values MUST be integers (no $, no commas, no decimals).\n\n"
+        f"Page HTML:\n{html_content[:40000]}"
     )
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[
-            types.Part.from_bytes(data=img_bytes, mime_type="image/png"),
-            prompt
-        ],
-        config=types.GenerateContentConfig(response_mime_type="application/json")
+    resp = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {GEMINI_API_KEY}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": "llama-3.3-70b-versatile",
+            "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0
+        }
     )
-    return json.loads(response.text)
+    resp.raise_for_status()
+    return json.loads(resp.json()["choices"][0]["message"]["content"])
 
 
 def push_files_to_github(report_data, script_text):
@@ -97,20 +96,21 @@ def run_once():
         page = context.new_page()
 
         page.goto(CHART_URL, wait_until="networkidle")
-        if "No chart currently available" in page.inner_text("body"):
+        body_text = page.inner_text("body")
+        if "No chart currently available" in body_text:
             print("Chart is closed. Exiting until next check.")
             browser.close()
             sys.exit(0)
 
-        print("CHART IS OPEN! Capturing HTML and screenshot...")
-        page.screenshot(path="chart.png", full_page=True)
+        print("CHART IS OPEN! Extracting data with Groq...")
         html_content = page.content()
 
-        report_data = extract_with_gemini(html_content, "chart.png")
+        report_data = extract_with_groq(html_content)
         print("Extracted:", json.dumps(report_data))
 
         if len(report_data.get("values", {})) != 12:
             print("Warning: Did not find 12 values! Aborting push.")
+            print("Page text preview:", body_text[:500])
             browser.close()
             sys.exit(1)
 
