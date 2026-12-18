@@ -8,6 +8,8 @@ on:
 jobs:
   check-chart:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -27,7 +29,7 @@ jobs:
         env:
           CHART_URL: ${{ secrets.CHART_URL }}
           GA6_URL: ${{ secrets.GA6_URL }}
-          GH_PAT: ${{ secrets.GH_PAT }}
+          GH_PAT: ${{ github.token }}
           GH_USER: ${{ secrets.GH_USER }}
           GH_REPO: ${{ secrets.GH_REPO }}
           AUTH_JSON: ${{ secrets.AUTH_JSON }}
